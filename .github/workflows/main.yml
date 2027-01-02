@@ -1,0 +1,43 @@
+name: Mirror Elastic Detection Rules
+
+on:
+  schedule:
+    - cron: '0 0 * * *' # Runs daily at midnight UTC
+  workflow_dispatch:     # Allows manual runs from the Actions tab
+
+permissions:
+  contents: write
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout mirror repo
+        uses: actions/checkout@v4
+
+      - name: Sparse-clone upstream directories
+        run: |
+          git clone --depth 1 --filter=blob:none --sparse https://github.com/elastic/detection-rules.git /tmp/upstream
+          cd /tmp/upstream
+          git sparse-checkout set rules rules_building_block hunting docs
+
+      - name: Replace mirrored directories and root files
+        run: |
+          rm -rf rules rules_building_block hunting docs README.md LICENSE* NOTICE*
+          cp -r /tmp/upstream/rules .
+          cp -r /tmp/upstream/rules_building_block .
+          cp -r /tmp/upstream/hunting .
+          cp -r /tmp/upstream/docs .
+          cp /tmp/upstream/README.md .
+          cp /tmp/upstream/LICENSE* .
+          cp /tmp/upstream/NOTICE* .
+
+      - name: Force-push single commit (no history)
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git checkout --orphan fresh_mirror
+          git add .github rules rules_building_block hunting docs README.md LICENSE* NOTICE*
+          git commit -m "Mirror rules, rules_building_block, hunting, docs, and license files from elastic/detection-rules"
+          git branch -M main
+          git push -f origin main
